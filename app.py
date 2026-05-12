@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 from datetime import datetime, timedelta
 from models import db, User, Train, Order, SysConfig
 from utils import validate_id_card, refund_order, purchase_ticket, get_refund_rate
-
+""""""
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'mini12306_secret_key_2024'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///mini12306.db'
