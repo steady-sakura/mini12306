@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4" style="max-width: 600px;">
+    <div class="card">
+        <div class="card-header bg-success text-white">
+            <h4>注册新用户</h4>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label>用户名*</label>
+                        <input type="text" name="username" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label>密码*</label>
+                        <input type="password" name="password" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label>真实姓名*</label>
+                        <input type="text" name="real_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label>身份证号*</label>
+                        <input type="text" name="id_card" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label>手机号*</label>
+                        <input type="tel" name="phone" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label>银行卡号（模拟）*</label>
+                        <input type="text" name="bank_card" class="form-control" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100">注册并赠送5000元余额</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4" style="max-width: 500px;">
+    <div class="card">
+        <div class="card-header bg-secondary text-white">
+            <h4>系统参数配置</h4>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                <div class="mb-3">
+                    <label class="form-label">退票手续费比例（如0.05表示5%）</label>
+                    <input type="number" step="0.01" name="refund_rate" class="form-control" value="{{ refund_rate }}" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">保存设置</button>
+            </form>
+            <hr>
+            <p class="text-muted small">当前手续费：{{ (refund_rate * 100)|int }}%，退票时将扣除相应金额。</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4" style="max-width: 600px;">
+    <div class="card">
+        <div class="card-header bg-success text-white">
+            <h4>确认购票</h4>
+        </div>
+        <div class="card-body">
+            <ul class="list-group mb-3">
+                <li class="list-group-item"><strong>车次：</strong> {{ train.train_no }}</li>
+                <li class="list-group-item"><strong>行程：</strong> {{ train.start_station }} → {{ train.end_station }}</li>
+                <li class="list-group-item"><strong>出发时间：</strong> {{ train.start_time.strftime('%Y-%m-%d %H:%M') }}</li>
+                <li class="list-group-item"><strong>到达时间：</strong> {{ train.arrival_time.strftime('%Y-%m-%d %H:%M') }}</li>
+                <li class="list-group-item"><strong>票价：</strong> <span class="text-danger fs-5">¥{{ train.price }}</span></li>
+                <li class="list-group-item"><strong>当前余额：</strong> ¥{{ "%.2f"|format(user_balance) }}</li>
+            </ul>
+            {% if user_balance >= train.price %}
+                <form method="POST">
+                    <button type="submit" class="btn btn-success w-100">确认支付并出票</button>
+                </form>
+            {% else %}
+                <div class="alert alert-danger">余额不足，请先充值（模拟充值请联系管理员）</div>
+            {% endif %}
+            <a href="{{ url_for('search_trains') }}" class="btn btn-secondary w-100 mt-2">返回查询</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>🚄 车次管理</h3>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addTrainModal">+ 添加车次</button>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered">
+            <thead class="table-dark">
+                <tr><th>车次</th><th>出发-到达</th><th>出发时间</th><th>到达时间</th><th>票价</th><th>总座位/余票</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+                {% for t in trains %}
+                <tr>
+                    <td>{{ t.train_no }}</td>
+                    <td>{{ t.start_station }}→{{ t.end_station }}</td>
+                    <td>{{ t.start_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ t.arrival_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ t.price }}</td>
+                    <td>{{ t.total_seats }}/{{ t.available_seats }}</td>
+                    <td>
+                        <a href="{{ url_for('delete_train', train_id=t.id) }}" class="btn btn-danger btn-sm" onclick="return confirm('确定删除？')">删除</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 添加车次模态框 -->
+    <div class="modal fade" id="addTrainModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">添加新车次</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form action="{{ url_for('add_train') }}" method="POST">
+                        <div class="mb-2">
+                            <label>车次号</label>
+                            <input type="text" name="train_no" class="form-control" required>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6"><label>出发站</label><input name="start_station" class="form-control" required></div>
+                            <div class="col-md-6"><label>到达站</label><input name="end_station" class="form-control" required></div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6"><label>出发时间</label><input type="datetime-local" name="start_time" class="form-control" required></div>
+                            <div class="col-md-6"><label>到达时间</label><input type="datetime-local" name="arrival_time" class="form-control" required></div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6"><label>票价(元)</label><input type="number" step="0.01" name="price" class="form-control" required></div>
+                            <div class="col-md-6"><label>总座位数</label><input type="number" name="total_seats" class="form-control" required></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="submit" class="btn btn-success">提交</button>
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

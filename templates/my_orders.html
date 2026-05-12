@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header bg-warning">
+            <h4>我的订单（未完成/已出票）</h4>
+        </div>
+        <div class="card-body">
+            {% if orders %}
+                <div class="table-responsive">
+                    <table class="table table-bordered">
+                        <thead class="table-light">
+                            <tr><th>订单号</th><th>车次</th><th>出发-到达</th><th>乘车日期</th><th>票价</th><th>操作</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for order, train in orders %}
+                            <tr>
+                                <td>{{ order.id }}</td>
+                                <td>{{ train.train_no }}</td>
+                                <td>{{ train.start_station }} → {{ train.end_station }}</td>
+                                <td>{{ train.start_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>¥{{ order.ticket_price }}</td>
+                                <td>
+                                    <a href="{{ url_for('refund', order_id=order.id) }}" class="btn btn-danger btn-sm" onclick="return confirm('退票将扣除手续费，确定吗？')">退票</a>
+                                    <a href="{{ url_for('change_ticket', order_id=order.id) }}" class="btn btn-warning btn-sm">改签</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-secondary">暂无有效订单，去<a href="{{ url_for('search_trains') }}">查询车次</a>购票吧</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
