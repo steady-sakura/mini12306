@@ -216,6 +216,105 @@ def generate_fallback_trains():
     db.session.commit()
     print(f"生成了 {count} 条补充虚拟车次（J字头）")
 
+# 手动指定某些城市优先使用的主站（可选，若留空则自动选择）
+manual_main_station = {
+    # 直辖市
+    "北京": "北京",  # 北京站（普速+部分高铁），也可改用"北京西"或"北京南"
+    "上海": "上海",  # 上海站（市中心），若想更多高铁可选"上海虹桥"
+    "天津": "天津",  # 天津站
+    "重庆": "重庆北",  # 重庆北站（高铁/普速综合）
+
+    # 华北地区
+    "石家庄": "石家庄",  # 石家庄站
+    "太原": "太原",  # 太原站
+    "呼和浩特": "呼和浩特",  # 呼和浩特站
+    "沈阳": "沈阳",  # 沈阳站
+    "大连": "大连",  # 大连站
+    "长春": "长春",  # 长春站
+    "哈尔滨": "哈尔滨",  # 哈尔滨站
+
+    # 华东地区
+    "南京": "南京",  # 南京站（市中心），若要多高铁可用"南京南"
+    "苏州": "苏州",  # 苏州站
+    "杭州": "杭州",  # 杭州站（城站），也可用"杭州东"
+    "宁波": "宁波",  # 宁波站
+    "合肥": "合肥",  # 合肥站
+    "福州": "福州",  # 福州站
+    "厦门": "厦门",  # 厦门站
+    "南昌": "南昌",  # 南昌站
+    "济南": "济南",  # 济南站
+    "青岛": "青岛",  # 青岛站
+    "徐州": "徐州",  # 徐州站（枢纽）
+
+    # 华中地区
+    "郑州": "郑州",  # 郑州站（普速+高铁），也可用"郑州东"
+    "武汉": "武汉",  # 武汉站（高铁为主），也可用"武昌"（普速）
+    "长沙": "长沙",  # 长沙站
+
+    # 华南地区
+    "广州": "广州",  # 广州站（市中心），也可用"广州南"
+    "深圳": "深圳",  # 深圳站（罗湖）
+    "南宁": "南宁",  # 南宁站
+    "海口": "海口",  # 海口站
+
+    # 西南地区
+    "成都": "成都",  # 成都站（火车北站），也可用"成都东"
+    "贵阳": "贵阳",  # 贵阳站
+    "昆明": "昆明",  # 昆明站
+    "拉萨": "拉萨",  # 拉萨站
+
+    # 西北地区
+    "西安": "西安",  # 西安站（市中心），也可用"西安北"
+    "兰州": "兰州",  # 兰州站
+    "西宁": "西宁",  # 西宁站
+    "银川": "银川",  # 银川站
+    "乌鲁木齐": "乌鲁木齐",  # 乌鲁木齐站
+
+    # 东北（续）
+    "齐齐哈尔": "齐齐哈尔",
+    "牡丹江": "牡丹江",
+
+    # 其他重要旅游城市
+    "桂林": "桂林",  # 桂林站（市区）
+    "张家界": "张家界",  # 张家界站
+    "丽江": "丽江",  # 丽江站
+    "大理": "大理",  # 大理站
+    "三亚": "三亚",  # 三亚站
+
+    # 港澳台（注意：py12306可能不支持，但留作映射）
+    "香港": "香港西九龙",
+    "澳门": "澳门",
+    "台北": "台北",
+}
+
+def select_main_station(stations, city_name):
+    """从车站列表中选择主要车站"""
+    if not stations:
+        return None
+    # 1. 优先使用手动指定的站名
+    if city_name in manual_main_station:
+        target_name = manual_main_station[city_name]
+        for s in stations:
+            if s.name == target_name:
+                return s
+        print(f"警告：手动指定的站名 {target_name} 不在 {city_name} 的车站列表中")
+    # 2. 其次，寻找名称完全等于城市名的站（如“北京”）
+    for s in stations:
+        if s.name == city_name:
+            return s
+    # 3. 再次，寻找名称以城市名开头，并包含“东”、“南”、“西”、“北”、“虹桥”等，选择最长的（一般是主站）
+    candidates = []
+    for s in stations:
+        if s.name.startswith(city_name):
+            # 如果站名后跟东/南/西/北/虹桥/机场等，认为是主要站
+            if any(keyword in s.name for keyword in ["东", "南", "西", "北", "虹桥", "站"]):
+                candidates.append(s)
+    if candidates:
+        # 返回名称最长的（例如“上海虹桥”比“上海西”更长）
+        return max(candidates, key=lambda x: len(x.name))
+    # 4. 降级：返回名称最短的（可能是老站）
+    return min(stations, key=lambda x: len(x.name))
+
 def init_real_trains_data():
     """
     从12306抓取多条线路的真实车次（自动处理城市→精确站名，避免重复train_no）
@@ -235,16 +334,19 @@ def init_real_trains_data():
         ]
 
         # 3. 为每个城市获取第一个主要车站（通常取该城市的第一个站）
+        # 构建 city_station_map
         city_station_map = {}
         for city in core_cities:
             stations = get_stations_in_city(city)
-            if stations:
-                # 取第一个站作为代表（例如“北京”对应“北京”站，部分城市可能有多个站）
-                # 也可以遍历所有站，但会增加请求量。这里取第一个足够演示。
-                city_station_map[city] = stations[0]  # station 对象，有 .name 和 .code
-                print(f"城市「{city}」对应精确站名: {stations[0].name}")
+            if not stations:
+                print(f"错误：城市 {city} 没有找到任何车站，已跳过")
+                continue
+            main_station = select_main_station(stations, city)
+            if main_station:
+                city_station_map[city] = main_station
+                print(f"城市「{city}」选择主要车站: {main_station.name}")
             else:
-                print(f"警告：无法找到城市「{city}」下的任何车站，已跳过")
+                print(f"无法为城市 {city} 选择主站")
 
         if not city_station_map:
             print("没有可用的城市，抓取失败")
