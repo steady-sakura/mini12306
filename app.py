@@ -2,6 +2,9 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 from datetime import datetime, timedelta
 from models import db, User, Train, Order, SysConfig
 from utils import validate_id_card, refund_order, purchase_ticket, get_refund_rate
+# 在现有 import 下方增加
+from py12306 import get_tickets, load_stations, get_station_by_name
+import time
 """"""
 """"""
 app = Flask(__name__)
@@ -9,6 +12,182 @@ app.config['SECRET_KEY'] = 'mini12306_secret_key_2024'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///mini12306.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
+
+
+def get_second_class_price(seats):
+    """从 seats 对象列表中获取二等座价格，若找不到则取最低价"""
+    if not seats:
+        return 100.0
+
+    for seat in seats:
+        seat_type = getattr(seat, 'seat_type', '') or getattr(seat, 'name', '')
+        if '二等座' in seat_type:
+            price = getattr(seat, 'price', 100.0)
+            return float(price)
+
+    # 没有二等座：取所有席位最低价
+    prices = [float(getattr(seat, 'price', 100.0)) for seat in seats]
+    return min(prices) if prices else 100.0
+
+
+def get_total_available_seats(seats):
+    """计算该车次所有席位的余票总和"""
+    if not seats:
+        return 100  # 降级默认值
+
+    total = 0
+    for seat in seats:
+        left = getattr(seat, 'left', 0)
+        # 确保 left 是整数（可能为字符串，如 '9'）
+        total += int(left) if str(left).isdigit() else 0
+
+    return total if total > 0 else 50
+
+def get_precise_station_names(city_name):
+    """
+    尝试获取指定城市内所有车站的精确名称。
+    返回一个列表，包含该城市所有车站的官方标准名称。
+    """
+    try:
+        # 获取该城市内所有车站的 Station 对象列表
+        stations_in_city = get_stations_in_city(city_name)
+        if not stations_in_city:
+            # 如果没有找到，可能是输入的 city_name 本身就是精确站名，直接返回一个包含它自己的列表
+            print(f"警告：未能找到城市 '{city_name}' 内的车站列表，直接将其作为站名尝试。")
+            return [city_name]
+
+        # 从 Station 对象中提取精确的站名
+        precise_names = [station.name for station in stations_in_city]
+        print(f"在城市 '{city_name}' 中找到以下车站: {', '.join(precise_names)}")
+        return precise_names
+    except Exception as e:
+        print(f"获取城市 '{city_name}' 的站点列表时出错: {e}")
+        # 发生异常时，返回一个包含原始输入的列表作为降级方案
+        return [city_name]
+
+def init_real_trains_data():
+    """
+    从12306抓取多条线路的真实车次（自动处理城市→精确站名，避免重复train_no）
+    """
+    try:
+        from py12306 import load_stations, get_stations_in_city, get_tickets
+        from models import Order, Train
+        from app import db  # 注意：如果这个函数在 app.py 内部，可以直接使用 db
+
+        # 1. 加载全国站点数据（只需一次）
+        load_stations()
+
+        # 2. 定义你想抓取的核心城市（使用常用名称即可，函数会自动转换为精确站名）
+        core_cities = [
+            "北京", "上海", "广州", "深圳", "成都", "武汉", "西安",
+            "杭州", "南京", "长沙", "重庆", "天津", "沈阳", "郑州"
+        ]
+
+        # 3. 为每个城市获取第一个主要车站（通常取该城市的第一个站）
+        city_station_map = {}
+        for city in core_cities:
+            stations = get_stations_in_city(city)
+            if stations:
+                # 取第一个站作为代表（例如“北京”对应“北京”站，部分城市可能有多个站）
+                # 也可以遍历所有站，但会增加请求量。这里取第一个足够演示。
+                city_station_map[city] = stations[0]  # station 对象，有 .name 和 .code
+                print(f"城市「{city}」对应精确站名: {stations[0].name}")
+            else:
+                print(f"警告：无法找到城市「{city}」下的任何车站，已跳过")
+
+        if not city_station_map:
+            print("没有可用的城市，抓取失败")
+            return False
+
+        # 4. 清空旧车次（仅删除没有关联订单的车次，保留有订单的）
+        trains_with_orders = [order.train_id for order in Order.query.all()]
+        deleted = Train.query.filter(Train.id.notin_(trains_with_orders)).delete()
+        print(f"已删除 {deleted} 条无订单关联的旧车次")
+
+        # 5. 抓取日期（今天，你也可以改为明天或后天）
+        date_str = datetime.now().strftime('%Y-%m-%d')
+
+        total_count = 0
+        skipped_duplicate = 0
+
+        # 6. 遍历所有城市对（有序对，出发→到达）
+        from itertools import permutations
+        for src_city, dst_city in permutations(core_cities, 2):
+            # 只抓取前 30 对避免太多（可根据需要调整或去掉限制）
+            # 如果想抓所有对，删除下面两行
+            if total_count > 500:   # 限制总车次数量，防止过多
+                break
+
+            src_station = city_station_map.get(src_city)
+            dst_station = city_station_map.get(dst_city)
+            if not src_station or not dst_station:
+                continue
+
+            print(f"正在查询 {src_city}({src_station.name}) → {dst_city}({dst_station.name}) ...")
+
+            try:
+                tickets = get_tickets(
+                    date=date_str,
+                    src=src_station.code,
+                    dst=dst_station.code
+                )
+            except Exception as e:
+                print(f"查询 {src_city}→{dst_city} 失败: {e}")
+                time.sleep(1)
+                continue
+
+            for t in tickets:
+                # 检查车次号是否已存在（避免重复）
+                existing = Train.query.filter_by(train_no=t.train).first()
+                if existing:
+                    skipped_duplicate += 1
+                    continue
+
+                # 解析出发和到达时间（可能跨天）
+                depart_time_str = t.depart   # 格式如 "08:00"
+                arrive_time_str = t.arrive
+                start_datetime = datetime.strptime(f"{date_str} {depart_time_str}", '%Y-%m-%d %H:%M')
+                arrive_datetime = datetime.strptime(f"{date_str} {arrive_time_str}", '%Y-%m-%d %H:%M')
+                # 如果到达时间早于出发时间，说明是第二天到达
+                if arrive_datetime <= start_datetime:
+                    arrive_datetime += timedelta(days=1)
+
+                # 获取价格和余票
+                price = get_second_class_price(t.seats)
+                available = get_total_available_seats(t.seats)
+
+                # 创建 Train 对象
+                train = Train(
+                    train_no=t.train,
+                    start_station=src_station.name,   # 使用精确站名
+                    end_station=dst_station.name,
+                    start_time=start_datetime,
+                    arrival_time=arrive_datetime,
+                    price=price,
+                    total_seats=available + 100,   # 模拟总座位数 = 余票 + 100（备用）
+                    available_seats=available
+                )
+                db.session.add(train)
+                total_count += 1
+
+                # 每10条提交一次，避免事务过大
+                if total_count % 10 == 0:
+                    db.session.commit()
+
+            # 城市对之间暂停1秒，避免请求过快
+            time.sleep(1)
+
+        # 最后提交剩余
+        db.session.commit()
+        print(f"抓取完成！新增车次: {total_count}，跳过重复车次: {skipped_duplicate}")
+        return total_count > 0
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"全局抓取失败：{str(e)}")
+        import traceback
+        traceback.print_exc()
+        return False
 
 with app.app_context():
     db.create_all()
@@ -21,21 +200,28 @@ with app.app_context():
     # 系统参数
     if not SysConfig.query.filter_by(key='refund_rate').first():
         db.session.add(SysConfig(key='refund_rate', value='0.05'))
-    # 示例车次
-    if Train.query.count() == 0:
-        now = datetime.now()
-        base_date = now.replace(hour=8, minute=0, second=0, microsecond=0)
-        trains_data = [
-            ('G101', '北京', '上海', base_date, base_date + timedelta(hours=5), 553, 500),
-            ('G102', '上海', '北京', base_date + timedelta(hours=10), base_date + timedelta(hours=15), 553, 500),
-            ('K521', '广州', '成都', base_date + timedelta(days=1, hours=9), base_date + timedelta(days=1, hours=21), 238, 300),
-            ('T202', '武汉', '西安', base_date + timedelta(hours=14), base_date + timedelta(hours=19), 180, 200)
-        ]
-        for tn, start, end, st, ar, price, seats in trains_data:
-            train = Train(train_no=tn, start_station=start, end_station=end,
-                          start_time=st, arrival_time=ar, price=price,
-                          total_seats=seats, available_seats=seats)
-            db.session.add(train)
+
+        # 车次数据：优先尝试从12306抓取真实数据，失败则使用模拟数据
+        if Train.query.count() == 0:
+            if not init_real_trains_data():
+                # 降级方案：原来的示例数据
+                now = datetime.now()
+                base_date = now.replace(hour=8, minute=0, second=0, microsecond=0)
+                trains_data = [
+                    ('G101', '北京', '上海', base_date, base_date + timedelta(hours=5), 553, 500),
+                    ('G102', '上海', '北京', base_date + timedelta(hours=10), base_date + timedelta(hours=15), 553,
+                     500),
+                    ('K521', '广州', '成都', base_date + timedelta(days=1, hours=9),
+                     base_date + timedelta(days=1, hours=21), 238, 300),
+                    ('T202', '武汉', '西安', base_date + timedelta(hours=14), base_date + timedelta(hours=19), 180, 200)
+                ]
+                for tn, start, end, st, ar, price, seats in trains_data:
+                    train = Train(train_no=tn, start_station=start, end_station=end,
+                                  start_time=st, arrival_time=ar, price=price,
+                                  total_seats=seats, available_seats=seats)
+                    db.session.add(train)
+                db.session.commit()
+
         db.session.commit()
 
 @app.route('/')
@@ -245,6 +431,19 @@ def admin_settings():
         flash('系统参数已更新', 'success')
     rate = get_refund_rate()
     return render_template('admin_settings.html', refund_rate=rate)
+
+
+@app.route('/admin/refresh_trains')
+def admin_refresh_trains():
+    if not session.get('is_admin'):
+        flash('无权限', 'danger')
+        return redirect(url_for('login'))
+
+    if init_real_trains_data():
+        flash('车次数据已从12306实时更新', 'success')
+    else:
+        flash('更新失败，请检查网络或稍后重试', 'danger')
+    return redirect(url_for('admin_dashboard'))
 
 if __name__ == '__main__':
     app.run(debug=True)
