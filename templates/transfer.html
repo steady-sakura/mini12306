@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header bg-info text-white">
+            <h4>换乘查询</h4>
+        </div>
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('transfer_search') }}">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label>出发地</label>
+                        <input type="text" name="start" class="form-control" placeholder="例：广东" value="{{ start or '' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label>目的地</label>
+                        <input type="text" name="end" class="form-control" placeholder="例：上海" value="{{ end or '' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label>出发日期</label>
+                        <input type="date" name="date" class="form-control" value="{{ date or '' }}">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100">🔍 查询换乘</button>
+                    </div>
+                </div>
+            </form>
+
+            {% if start and end and date %}
+                <hr>
+                {% if transfers %}
+                    <h5>换乘方案（共{{ transfers|length }}个）</h5>
+                    <div class="table-responsive">
+                        <table class="table table-bordered">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>第一程</th>
+                                    <th>换乘站</th>
+                                    <th>第二程</th>
+                                    <th>等待时间</th>
+                                    <th>总票价</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in transfers %}
+                                <tr>
+                                    <td>
+                                        {{ t.first.train_no }}<br>
+                                        {{ t.first.start_station }} → {{ t.first.end_station }}<br>
+                                        {{ t.first.start_time.strftime('%H:%M') }} 出发
+                                    </td>
+                                    <td class="text-primary">{{ t.first.end_station }}</td>
+                                    <td>
+                                        {{ t.second.train_no }}<br>
+                                        {{ t.second.start_station }} → {{ t.second.end_station }}<br>
+                                        {{ t.second.start_time.strftime('%H:%M') }} 出发
+                                    </td>
+                                    <td>{{ t.wait_minutes }} 分钟</td>
+                                    <td>¥{{ "%.2f"|format(t.first.price + t.second.price) }}</td>
+                                    <td>
+                                        <a href="{{ url_for('purchase', train_id=t.first.id) }}" class="btn btn-sm btn-success">购第一程</a>
+                                        <a href="{{ url_for('purchase', train_id=t.second.id) }}" class="btn btn-sm btn-warning mt-1">购第二程</a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="alert alert-warning">未找到合适的换乘方案，请尝试其他日期或站点。</div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

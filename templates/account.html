@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4" style="max-width: 500px;">
+    <div class="card">
+        <div class="card-header bg-success text-white">
+            <h4>我的账户</h4>
+        </div>
+        <div class="card-body">
+            <p>当前余额：<strong class="text-primary fs-3">¥{{ "%.2f"|format(user.balance) }}</strong></p>
+            <hr>
+            <form method="POST">
+                <div class="mb-3">
+                    <label>充值金额（元）</label>
+                    <input type="number" step="0.01" name="amount" class="form-control" required>
+                </div>
+                <button type="submit" class="btn btn-success w-100">立即充值</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

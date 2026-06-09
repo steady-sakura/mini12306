@@ -65,6 +65,157 @@ def get_precise_station_names(city_name):
         # 发生异常时，返回一个包含原始输入的列表作为降级方案
         return [city_name]
 
+def infer_province(station_name):
+    """
+    根据车站名称推断所属省级行政区（包括直辖市）。
+    返回省份名称，如“北京”、“上海”、“广东”，若无法识别返回空字符串。
+    """
+    # 直辖市列表（直接匹配）
+    direct_municipalities = {
+        '北京': '北京', '上海': '上海', '天津': '天津', '重庆': '重庆','练塘':'上海'
+    }
+
+    # 城市→省份映射（普通省份）
+    city_to_province = {
+        # 广东
+        '广州': '广东', '深圳': '广东', '珠海': '广东', '佛山': '广东', '惠州': '广东',
+        '东莞': '广东', '中山': '广东', '江门': '广东', '肇庆': '广东', '汕头': '广东',
+        '福田': '广东 深圳',
+        # 江苏
+        '南京': '江苏', '苏州': '江苏', '无锡': '江苏', '常州': '江苏', '徐州': '江苏',
+        '南通': '江苏', '扬州': '江苏', '镇江': '江苏', '泰州': '江苏', '盐城': '江苏',
+        # 浙江
+        '杭州': '浙江', '宁波': '浙江', '温州': '浙江', '嘉兴': '浙江', '湖州': '浙江',
+        '绍兴': '浙江', '金华': '浙江', '台州': '浙江',
+        # 四川
+        '成都': '四川', '绵阳': '四川', '宜宾': '四川', '德阳': '四川', '乐山': '四川',
+        # 湖北
+        '武汉': '湖北', '宜昌': '湖北', '襄阳': '湖北', '荆州': '湖北', '黄冈': '湖北',
+        # 陕西
+        '西安': '陕西', '咸阳': '陕西', '宝鸡': '陕西', '渭南': '陕西',
+        # 河南
+        '郑州': '河南', '洛阳': '河南', '开封': '河南', '新乡': '河南', '南阳': '河南',
+        # 湖南
+        '长沙': '湖南', '株洲': '湖南', '衡阳': '湖南', '岳阳': '湖南', '常德': '湖南',
+        # 安徽
+        '合肥': '安徽', '芜湖': '安徽', '蚌埠': '安徽', '安庆': '安徽', '黄山': '安徽',
+        # 福建
+        '福州': '福建', '厦门': '福建', '泉州': '福建', '漳州': '福建', '宁德': '福建',
+        # 广西
+        '南宁': '广西', '桂林': '广西', '柳州': '广西', '北海': '广西',
+        # 云南
+        '昆明': '云南', '丽江': '云南', '大理': '云南', '西双版纳': '云南',
+        # 贵州
+        '贵阳': '贵州', '遵义': '贵州', '六盘水': '贵州',
+        # 甘肃
+        '兰州': '甘肃', '天水': '甘肃', '酒泉': '甘肃',
+        # 新疆
+        '乌鲁木齐': '新疆', '克拉玛依': '新疆', '吐鲁番': '新疆',
+        # 青海
+        '西宁': '青海',
+        # 宁夏
+        '银川': '宁夏',
+        # 内蒙古
+        '呼和浩特': '内蒙古', '包头': '内蒙古', '鄂尔多斯': '内蒙古',
+        # 黑龙江
+        '哈尔滨': '黑龙江', '大庆': '黑龙江', '齐齐哈尔': '黑龙江',
+        # 吉林
+        '长春': '吉林', '吉林': '吉林', '延边': '吉林',
+        # 辽宁
+        '沈阳': '辽宁', '大连': '辽宁', '鞍山': '辽宁', '锦州': '辽宁',
+        # 山东
+        '济南': '山东', '青岛': '山东', '烟台': '山东', '威海': '山东', '潍坊': '山东',
+        # 山西
+        '太原': '山西', '大同': '山西', '长治': '山西',
+        # 河北
+        '石家庄': '河北', '唐山': '河北', '保定': '河北', '邯郸': '河北',
+        # 江西
+        '南昌': '江西', '九江': '江西', '赣州': '江西', '景德镇': '江西',
+        # 香港、澳门、台湾
+        '香港': '香港', '澳门': '澳门', '台北': '台湾', '高雄': '台湾', '台中': '台湾',
+    }
+
+    # 提取站名中的城市核心部分（例如“北京北” -> “北京”，“练塘” -> “上海”？不，练塘没有城市前缀）
+    # 策略1：直接匹配站名中已知的城市名（最长匹配）
+    city_found = None
+    # 先匹配直辖市（最短匹配，因为“北京”比“北京北”短）
+    for city in direct_municipalities:
+        if station_name.startswith(city):
+            city_found = city
+            break
+    if not city_found:
+        # 再匹配普通城市（按名称长度降序，优先匹配长的）
+        sorted_cities = sorted(city_to_province.keys(), key=len, reverse=True)
+        for city in sorted_cities:
+            if station_name.startswith(city):
+                city_found = city
+                break
+
+    if city_found:
+        # 直辖市直接返回
+        if city_found in direct_municipalities:
+            return direct_municipalities[city_found]
+        else:
+            return city_to_province.get(city_found, '')
+
+    # 如果完全没匹配到，返回空（不添加省份前缀）
+    return ''
+
+
+def generate_fallback_trains():
+    """为缺失的城市生成虚拟车次（以J开头）"""
+
+    # 定义需要覆盖的目标城市列表（确保每个省份至少有一个代表城市）
+    target_cities = [
+        "北京", "上海", "广州", "深圳", "成都", "重庆", "武汉", "西安",
+        "杭州", "南京", "长沙", "昆明", "贵阳", "南宁", "南昌", "福州",
+        "合肥", "济南", "太原", "石家庄", "沈阳", "长春", "哈尔滨",
+        "兰州", "西宁", "银川", "乌鲁木齐", "呼和浩特", "拉萨", "海口"
+    ]
+    # 核心枢纽站
+    hub_station = "郑州"  # 使用精确站名，如“郑州”或“郑州东”，确保在数据库中可识别
+
+
+    # 获取已经存在的车次中的到达站（去除省份前缀）
+    existing_destinations = set()
+    for train in Train.query.all():
+        dest = train.end_station
+        # 去除可能存在的省份前缀（如（广东）广州北 -> 广州北）
+        if '）' in dest:
+            dest = dest.split('）')[-1]
+        existing_destinations.add(dest)
+
+    count = 0
+    for city in target_cities:
+        # 检查该城市是否已作为终点存在（模糊匹配，如包含城市名）
+        found = any(city in dest for dest in existing_destinations)
+        if not found:
+            # 生成虚拟车次
+            train_no = f"J{count + 1:03d}"
+            # 估算运行时间和票价（假设直线距离，实际可改进）
+            # 这里简单根据城市名估算距离（仅示例，可实际使用地理库）
+            # 为简化，统一设置4小时运行时间，票价200元
+            start_time = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0)
+            arrival_time = start_time + timedelta(hours=4)
+            price = 200.0
+            total_seats = 200
+            available_seats = 200
+
+            train = Train(
+                train_no=train_no,
+                start_station=hub_station,
+                end_station=city,  # 注意：可能没有省份前缀，但用户搜索时可以模糊匹配
+                start_time=start_time,
+                arrival_time=arrival_time,
+                price=price,
+                total_seats=total_seats,
+                available_seats=available_seats
+            )
+            db.session.add(train)
+            count += 1
+    db.session.commit()
+    print(f"生成了 {count} 条补充虚拟车次（J字头）")
+
 def init_real_trains_data():
     """
     从12306抓取多条线路的真实车次（自动处理城市→精确站名，避免重复train_no）
@@ -115,7 +266,7 @@ def init_real_trains_data():
         for src_city, dst_city in permutations(core_cities, 2):
             # 只抓取前 30 对避免太多（可根据需要调整或去掉限制）
             # 如果想抓所有对，删除下面两行
-            if total_count > 500:   # 限制总车次数量，防止过多
+            if total_count > 1000:   # 限制总车次数量，防止过多
                 break
 
             src_station = city_station_map.get(src_city)
@@ -136,7 +287,9 @@ def init_real_trains_data():
                 time.sleep(1)
                 continue
 
-            for t in tickets:
+            # 在 for t in tickets: 之前添加排序和切片
+            sorted_tickets = sorted(tickets, key=lambda x: x.depart)  # 按出发时间排序
+            for t in sorted_tickets[:20]:  # 只取前20个
                 # 检查车次号是否已存在（避免重复）
                 existing = Train.query.filter_by(train_no=t.train).first()
                 if existing:
@@ -156,11 +309,16 @@ def init_real_trains_data():
                 price = get_second_class_price(t.seats)
                 available = get_total_available_seats(t.seats)
 
+                src_province = infer_province(src_station.name)
+                dst_province = infer_province(dst_station.name)
+                src_with_province = f"（{src_province}）{src_station.name}" if src_province else src_station.name
+                dst_with_province = f"（{dst_province}）{dst_station.name}" if dst_province else dst_station.name
+
                 # 创建 Train 对象
                 train = Train(
                     train_no=t.train,
-                    start_station=src_station.name,   # 使用精确站名
-                    end_station=dst_station.name,
+                    start_station=src_with_province,
+                    end_station=dst_with_province,
                     start_time=start_datetime,
                     arrival_time=arrive_datetime,
                     price=price,
@@ -180,6 +338,8 @@ def init_real_trains_data():
         # 最后提交剩余
         db.session.commit()
         print(f"抓取完成！新增车次: {total_count}，跳过重复车次: {skipped_duplicate}")
+        # 生成补充车次（确保所有目标城市都有车次）
+        generate_fallback_trains()
         return total_count > 0
 
     except Exception as e:
@@ -187,6 +347,8 @@ def init_real_trains_data():
         print(f"全局抓取失败：{str(e)}")
         import traceback
         traceback.print_exc()
+        # 生成补充车次（确保所有目标城市都有车次）
+        generate_fallback_trains()
         return False
 
 with app.app_context():
@@ -292,8 +454,8 @@ def search_trains():
         except:
             target_date = datetime.now().date()
         query = Train.query.filter(
-            Train.start_station == start,
-            Train.end_station == end,
+            Train.start_station.like(f'%{start}%'),
+            Train.end_station.like(f'%{end}%'),
             db.func.date(Train.start_time) == target_date
         )
         trains = query.all()
@@ -319,7 +481,8 @@ def my_orders():
     if 'user_id' not in session or session.get('is_admin'):
         return redirect(url_for('login'))
     user_id = session['user_id']
-    orders = db.session.query(Order, Train).join(Train, Order.train_id == Train.id).filter(Order.user_id == user_id, Order.status == 'paid').all()
+    # 查询所有订单，按订单日期倒序
+    orders = db.session.query(Order, Train).join(Train, Order.train_id == Train.id).filter(Order.user_id == user_id).order_by(Order.order_date.desc()).all()
     return render_template('my_orders.html', orders=orders)
 
 @app.route('/refund/<int:order_id>')
@@ -407,8 +570,10 @@ def delete_train(train_id):
         flash('无权限', 'danger')
         return redirect(url_for('login'))
     train = Train.query.get_or_404(train_id)
-    if Order.query.filter_by(train_id=train_id).first():
-        flash('该车次已有订单，无法删除', 'danger')
+    # 检查是否存在未取消的订单
+    active_order = Order.query.filter_by(train_id=train_id).filter(Order.status != 'cancelled').first()
+    if active_order:
+        flash('该车次尚有未取消的订单，无法删除', 'danger')
     else:
         db.session.delete(train)
         db.session.commit()
@@ -444,6 +609,81 @@ def admin_refresh_trains():
     else:
         flash('更新失败，请检查网络或稍后重试', 'danger')
     return redirect(url_for('admin_dashboard'))
+
+
+@app.route('/transfer')
+def transfer_search():
+    if 'user_id' not in session or session.get('is_admin'):
+        return redirect(url_for('login'))
+
+    start = request.args.get('start', '')
+    end = request.args.get('end', '')
+    date_str = request.args.get('date', '')
+    if not (start and end and date_str):
+        return render_template('transfer.html', transfers=None, start=start, end=end, date=date_str)
+
+    try:
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except:
+        target_date = datetime.now().date()
+
+    # 1. 查询所有从起点出发的车次（模糊匹配）
+    from_trains = Train.query.filter(
+        Train.start_station.like(f'%{start}%'),
+        Train.available_seats > 0,
+        db.func.date(Train.start_time) == target_date
+    ).all()
+
+    # 2. 查询所有到达终点的车次
+    to_trains = Train.query.filter(
+        Train.end_station.like(f'%{end}%'),
+        Train.available_seats > 0,
+        db.func.date(Train.start_time) == target_date
+    ).all()
+
+    # 构建终点车次索引：按出发站分组
+    to_trains_by_start = {}
+    for t in to_trains:
+        key = t.start_station
+        if key not in to_trains_by_start:
+            to_trains_by_start[key] = []
+        to_trains_by_start[key].append(t)
+
+    transfers = []
+    for train1 in from_trains:
+        mid_station = train1.end_station
+        if mid_station in to_trains_by_start:
+            for train2 in to_trains_by_start[mid_station]:
+                # 计算换乘时间（train2出发时间 - train1到达时间）
+                time_diff = (train2.start_time - train1.arrival_time).total_seconds() / 60
+                if 30 <= time_diff <= 360:  # 30分钟到6小时
+                    transfers.append({
+                        'first': train1,
+                        'second': train2,
+                        'wait_minutes': int(time_diff)
+                    })
+
+    # 按等待时间排序，取前10个
+    transfers.sort(key=lambda x: x['wait_minutes'])
+    transfers = transfers[:10]
+
+    return render_template('transfer.html', transfers=transfers, start=start, end=end, date=date_str)
+
+@app.route('/account', methods=['GET', 'POST'])
+def account():
+    if 'user_id' not in session or session.get('is_admin'):
+        return redirect(url_for('login'))
+    user = User.query.get(session['user_id'])
+    if request.method == 'POST':
+        amount = float(request.form['amount'])
+        if amount <= 0:
+            flash('充值金额必须大于0', 'danger')
+        else:
+            user.balance += amount
+            db.session.commit()
+            flash(f'成功充值 ¥{amount:.2f}', 'success')
+        return redirect(url_for('account'))
+    return render_template('account.html', user=user)
 
 if __name__ == '__main__':
     app.run(debug=True)
