@@ -7,19 +7,35 @@
         </div>
         <div class="card-body">
             <div class="alert alert-info">
-                原车次：{{ current_train.train_no }} ({{ current_train.start_station }}→{{ current_train.end_station }}) 票价 ¥{{ order.ticket_price }}
+                原车次：{{ current_train.train_no }} ({{ current_train.start_station }} → {{ current_train.end_station }})<br>
+                原乘车日期：{{ order.travel_date.strftime('%Y-%m-%d') }}<br>
+                原席别：{% if order.seat_type == 'second' %}二等座{% elif order.seat_type == 'first' %}一等座{% else %}特等座{% endif %}<br>
+                原票价：¥{{ order.ticket_price }}
             </div>
             <form method="POST">
                 <div class="mb-3">
-                    <label for="new_train" class="form-label">选择新车次（仅显示有余票的车次）</label>
+                    <label for="new_train" class="form-label">选择新车次（仅显示与{{ original_start }}→{{ original_end }}相同线路的车次）</label>
                     <select name="new_train_id" id="new_train" class="form-select" required>
                         <option value="">--请选择--</option>
                         {% for t in trains %}
                         <option value="{{ t.id }}">
-                            {{ t.train_no }} | {{ t.start_station }}→{{ t.end_station }}
-                            {{ t.start_time.strftime('%m-%d %H:%M') }} 出发 票价¥{{ t.price }} 余票{{ t.available_seats }}
+                            {{ t.train_no }} | {{ t.start_station }} → {{ t.end_station }}
+                            {{ t.start_time.strftime('%H:%M') }} 出发
                         </option>
                         {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="new_date" class="form-label">新乘车日期（未来14天内）</label>
+                    <input type="date" name="new_date" id="new_date" class="form-control"
+                           min="{{ min_date }}" max="{{ max_date }}" required>
+                </div>
+                <div class="mb-3">
+                    <label for="new_seat_type" class="form-label">新席别</label>
+                    <select name="new_seat_type" id="new_seat_type" class="form-select" required>
+                        <option value="second">二等座</option>
+                        <option value="first">一等座</option>
+                        <option value="premium">特等座</option>
                     </select>
                 </div>
                 <div class="alert alert-warning">

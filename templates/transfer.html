@@ -10,7 +10,7 @@
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label>出发地</label>
-                        <input type="text" name="start" class="form-control" placeholder="例：广东" value="{{ start or '' }}">
+                        <input type="text" name="start" class="form-control" placeholder="例：北京" value="{{ start or '' }}">
                     </div>
                     <div class="col-md-3">
                         <label>目的地</label>
@@ -18,7 +18,7 @@
                     </div>
                     <div class="col-md-3">
                         <label>出发日期</label>
-                        <input type="date" name="date" class="form-control" value="{{ date or '' }}">
+                        <input type="date" name="date" class="form-control" value="{{ date or '' }}" min="{{ min_date }}" max="{{ max_date }}">
                     </div>
                     <div class="col-md-3 d-flex align-items-end">
                         <button type="submit" class="btn btn-primary w-100">🔍 查询换乘</button>
@@ -38,7 +38,7 @@
                                     <th>换乘站</th>
                                     <th>第二程</th>
                                     <th>等待时间</th>
-                                    <th>总票价</th>
+                                    <th>总票价(二等座)</th>
                                     <th>操作</th>
                                 </tr>
                             </thead>
@@ -57,10 +57,20 @@
                                         {{ t.second.start_time.strftime('%H:%M') }} 出发
                                     </td>
                                     <td>{{ t.wait_minutes }} 分钟</td>
-                                    <td>¥{{ "%.2f"|format(t.first.price + t.second.price) }}</td>
+                                    <td>¥{{ "%.2f"|format(t.first.price_second + t.second.price_second) }}</td>
                                     <td>
-                                        <a href="{{ url_for('purchase', train_id=t.first.id) }}" class="btn btn-sm btn-success">购第一程</a>
-                                        <a href="{{ url_for('purchase', train_id=t.second.id) }}" class="btn btn-sm btn-warning mt-1">购第二程</a>
+                                        <!-- 单独购买按钮 -->
+                                        <a href="{{ url_for('purchase', train_id=t.first.id, date=date, seat_type='second') }}" class="btn btn-sm btn-success">购第一程</a>
+                                        <a href="{{ url_for('purchase', train_id=t.second.id, date=date, seat_type='second') }}" class="btn btn-sm btn-warning mt-1">购第二程</a>
+                                        <!-- 一键购买联程票表单 -->
+                                        <form method="POST" action="{{ url_for('purchase_transfer') }}" class="mt-2">
+                                            <input type="hidden" name="train1_id" value="{{ t.first.id }}">
+                                            <input type="hidden" name="train2_id" value="{{ t.second.id }}">
+                                            <input type="hidden" name="travel_date" value="{{ date }}">
+                                            <input type="hidden" name="seat_type1" value="second">
+                                            <input type="hidden" name="seat_type2" value="second">
+                                            <button type="submit" class="btn btn-sm btn-primary">一键购买联程票（二等座）</button>
+                                        </form>
                                     </td>
                                 </tr>
                                 {% endfor %}

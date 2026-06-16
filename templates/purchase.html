@@ -11,15 +11,23 @@
                 <li class="list-group-item"><strong>行程：</strong> {{ train.start_station }} → {{ train.end_station }}</li>
                 <li class="list-group-item"><strong>出发时间：</strong> {{ train.start_time.strftime('%Y-%m-%d %H:%M') }}</li>
                 <li class="list-group-item"><strong>到达时间：</strong> {{ train.arrival_time.strftime('%Y-%m-%d %H:%M') }}</li>
-                <li class="list-group-item"><strong>票价：</strong> <span class="text-danger fs-5">¥{{ train.price }}</span></li>
+                <li class="list-group-item"><strong>乘车日期：</strong> {{ travel_date.strftime('%Y-%m-%d') }}</li>
+                <li class="list-group-item"><strong>席别：</strong>
+                    {% if seat_type == 'second' %}二等座
+                    {% elif seat_type == 'first' %}一等座
+                    {% else %}特等座{% endif %}
+                </li>
+                <li class="list-group-item"><strong>票价：</strong> <span class="text-danger fs-5">¥{{ price }}</span></li>
                 <li class="list-group-item"><strong>当前余额：</strong> ¥{{ "%.2f"|format(user_balance) }}</li>
             </ul>
-            {% if user_balance >= train.price %}
+            {% if user_balance >= price and left > 0 %}
                 <form method="POST">
+                    <input type="hidden" name="travel_date" value="{{ travel_date.strftime('%Y-%m-%d') }}">
+                    <input type="hidden" name="seat_type" value="{{ seat_type }}">
                     <button type="submit" class="btn btn-success w-100">确认支付并出票</button>
                 </form>
             {% else %}
-                <div class="alert alert-danger">余额不足，请先充值（模拟充值请联系管理员）</div>
+                <div class="alert alert-danger">余额不足或余票已售罄</div>
             {% endif %}
             <a href="{{ url_for('search_trains') }}" class="btn btn-secondary w-100 mt-2">返回查询</a>
         </div>

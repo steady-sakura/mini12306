@@ -18,7 +18,7 @@
                     <td>{{ t.start_station }}→{{ t.end_station }}</td>
                     <td>{{ t.start_time.strftime('%Y-%m-%d %H:%M') }}</td>
                     <td>{{ t.arrival_time.strftime('%Y-%m-%d %H:%M') }}</td>
-                    <td>{{ t.price }}</td>
+                    <td>{{ t.price_second }} </td>
                     <td>{{ t.total_seats }}/{{ t.available_seats }}</td>
                     <td>
                         <a href="{{ url_for('delete_train', train_id=t.id) }}" class="btn btn-danger btn-sm" onclick="return confirm('确定删除？')">删除</a>

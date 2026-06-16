@@ -10,15 +10,15 @@
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label>出发地</label>
-                        <input type="text" name="start" class="form-control" placeholder="例：北京" value="{{ start or '' }}">
+                        <input type="text" name="start" class="form-control" value="{{ start or '' }}">
                     </div>
                     <div class="col-md-3">
                         <label>目的地</label>
-                        <input type="text" name="end" class="form-control" placeholder="例：上海" value="{{ end or '' }}">
+                        <input type="text" name="end" class="form-control" value="{{ end or '' }}">
                     </div>
                     <div class="col-md-3">
                         <label>乘车日期</label>
-                        <input type="date" name="date" class="form-control" value="{{ date or '' }}">
+                        <input type="date" name="date" class="form-control" value="{{ date or '' }}" min="{{ min_date }}" max="{{ max_date }}">
                     </div>
                     <div class="col-md-3 d-flex align-items-end">
                         <button type="submit" class="btn btn-primary w-100">🔍 查询车次</button>
@@ -26,38 +26,48 @@
                 </div>
             </form>
 
-            {% if trains %}
+            {% if results %}
                 <hr>
-                <h5>查询结果</h5>
+                <h5>查询结果 ({{ date }})</h5>
                 <div class="table-responsive">
                     <table class="table table-striped table-hover">
                         <thead class="table-dark">
-                            <tr><th>车次</th><th>出发站</th><th>到达站</th><th>出发时间</th><th>到达时间</th><th>票价(元)</th><th>余票</th><th>操作</th></tr>
+                            <tr><th>车次</th><th>出发站→到达站</th><th>出发时间</th><th>到达时间</th><th>席别</th><th>票价(元)</th><th>余票</th><th>操作</th></tr>
                         </thead>
                         <tbody>
-                            {% for t in trains %}
-                            <tr>
-                                <td><strong>{{ t.train_no }}</strong></td>
-                                <td>{{ t.start_station }}</td>
-                                <td>{{ t.end_station }}</td>
-                                <td>{{ t.start_time.strftime('%m-%d %H:%M') }}</td>
-                                <td>{{ t.arrival_time.strftime('%m-%d %H:%M') }}</td>
-                                <td class="text-danger">¥{{ t.price }}</td>
-                                <td>{{ t.available_seats }}</td>
-                                <td>
-                                    {% if t.available_seats > 0 %}
-                                        <a href="{{ url_for('purchase', train_id=t.id) }}" class="btn btn-sm btn-success">购买</a>
-                                    {% else %}
-                                        <button class="btn btn-sm btn-secondary" disabled>无票</button>
-                                    {% endif %}
-                                </td>
-                            </tr>
+                            {% for item in results %}
+                                {% set train = item.train %}
+                                {% set travel_date = item.travel_date %}
+                                <tr>
+                                    <td rowspan="3">{{ train.train_no }}</td>
+                                    <td rowspan="3">{{ train.start_station }} → {{ train.end_station }}</td>
+                                    <td rowspan="3">{{ train.start_time.strftime('%H:%M') }}</td>
+                                    <td rowspan="3">{{ train.arrival_time.strftime('%H:%M') }}</td>
+                                </tr>
+                                <tr>
+                                    <td>二等座</td>
+                                    <td>¥{{ item.seats.second.price }}</td>
+                                    <td>{{ item.seats.second.left }}</td>
+                                    <td><a href="{{ url_for('purchase', train_id=train.id, date=travel_date, seat_type='second') }}" class="btn btn-sm btn-success">购买</a></td>
+                                </tr>
+                                <tr>
+                                    <td>一等座</td>
+                                    <td>¥{{ item.seats.first.price }}</td>
+                                    <td>{{ item.seats.first.left }}</td>
+                                    <td><a href="{{ url_for('purchase', train_id=train.id, date=travel_date, seat_type='first') }}" class="btn btn-sm btn-success">购买</a></td>
+                                </tr>
+                                <tr>
+                                    <td>特等座</td>
+                                    <td>¥{{ item.seats.premium.price }}</td>
+                                    <td>{{ item.seats.premium.left }}</td>
+                                    <td><a href="{{ url_for('purchase', train_id=train.id, date=travel_date, seat_type='premium') }}" class="btn btn-sm btn-success">购买</a></td>
+                                </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
             {% elif start and end and date %}
-                <div class="alert alert-warning mt-3">未查询到符合条件的车次，请调整条件</div>
+                <div class="alert alert-warning mt-3">未查询到有余票的车次，请调整条件</div>
             {% endif %}
         </div>
     </div>
