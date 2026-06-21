@@ -4,6 +4,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h3>🚄 车次管理</h3>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addTrainModal">+ 添加车次</button>
+        <a href="{{ url_for('admin_refresh_trains') }}" class="btn btn-warning ms-2">从12306更新车次</a>
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-bordered">
