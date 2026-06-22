@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="container mt-4" style="max-width: 600px;">
+<div class="container mt-4" style="max-width: 800px;">
     <div class="card">
         <div class="card-header bg-success text-white">
             <h4>确认购票</h4>
@@ -17,20 +17,104 @@
                     {% elif seat_type == 'first' %}一等座
                     {% else %}特等座{% endif %}
                 </li>
-                <li class="list-group-item"><strong>票价：</strong> <span class="text-danger fs-5">¥{{ price }}</span></li>
+                <li class="list-group-item"><strong>票价（每人）：</strong> <span class="text-danger fs-5">¥{{ price }}</span></li>
                 <li class="list-group-item"><strong>当前余额：</strong> ¥{{ "%.2f"|format(user_balance) }}</li>
             </ul>
-            {% if user_balance >= price and left > 0 %}
-                <form method="POST">
-                    <input type="hidden" name="travel_date" value="{{ travel_date.strftime('%Y-%m-%d') }}">
-                    <input type="hidden" name="seat_type" value="{{ seat_type }}">
-                    <button type="submit" class="btn btn-success w-100">确认支付并出票</button>
-                </form>
-            {% else %}
-                <div class="alert alert-danger">余额不足或余票已售罄</div>
-            {% endif %}
-            <a href="{{ url_for('search_trains') }}" class="btn btn-secondary w-100 mt-2">返回查询</a>
+
+            <hr>
+            <h5>乘车人信息（最多8人，包括您自己）</h5>
+            <form method="POST" action="{{ url_for('purchase_multi', train_id=train.id) }}" id="multiPurchaseForm">
+                <input type="hidden" name="travel_date" value="{{ travel_date.strftime('%Y-%m-%d') }}">
+                <input type="hidden" name="seat_type" value="{{ seat_type }}">
+
+                <div id="passengersContainer">
+                    <div class="passenger-item mb-2">
+                        <div class="row">
+                            <div class="col-md-5">
+                                <label>用户名</label>
+                                <input type="text" name="passenger_username[]" class="form-control" placeholder="用户名" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label>密码</label>
+                                <input type="password" name="passenger_password[]" class="form-control" placeholder="密码" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label>&nbsp;</label>
+                                <button type="button" class="btn btn-danger remove-passenger form-control" style="display:none;">删除</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <button type="button" id="addPassengerBtn" class="btn btn-secondary">添加同行人</button>
+                </div>
+                <div class="alert alert-info">
+                    提示：您可以为自己购票，也可以添加其他乘客（需输入对方账号密码）。最多添加8人。
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success">确认支付并为以上所有人出票</button>
+                    <a href="{{ url_for('search_trains') }}" class="btn btn-secondary">返回查询</a>
+                </div>
+            </form>
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        let passengerCount = 1;
+        const container = document.getElementById('passengersContainer');
+        const addBtn = document.getElementById('addPassengerBtn');
+
+        addBtn.addEventListener('click', function() {
+            if (passengerCount >= 8) {
+                alert('最多添加8位乘客');
+                return;
+            }
+            const newItem = document.createElement('div');
+            newItem.className = 'passenger-item mb-2';
+            newItem.innerHTML = `
+                <div class="row">
+                    <div class="col-md-5">
+                        <label>用户名</label>
+                        <input type="text" name="passenger_username[]" class="form-control" placeholder="用户名" required>
+                    </div>
+                    <div class="col-md-5">
+                        <label>密码</label>
+                        <input type="password" name="passenger_password[]" class="form-control" placeholder="密码" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label>&nbsp;</label>
+                        <button type="button" class="btn btn-danger remove-passenger form-control">删除</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(newItem);
+            passengerCount++;
+            attachRemoveEvent();
+        });
+
+        function attachRemoveEvent() {
+            const removeBtns = document.querySelectorAll('.remove-passenger');
+            removeBtns.forEach(btn => {
+                btn.style.display = 'block';
+                btn.removeEventListener('click', handleRemove);
+                btn.addEventListener('click', handleRemove);
+            });
+        }
+
+        function handleRemove(e) {
+            const item = e.target.closest('.passenger-item');
+            if (item) {
+                item.remove();
+                passengerCount--;
+                attachRemoveEvent();
+            }
+        }
+
+        // 初始第一个删除按钮隐藏（至少保留一个乘客）
+        const initialRemoveBtn = document.querySelector('.remove-passenger');
+        if (initialRemoveBtn) initialRemoveBtn.style.display = 'none';
+    });
+</script>
 {% endblock %}

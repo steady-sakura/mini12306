@@ -695,6 +695,77 @@ def purchase_transfer():
         flash(f'联程购票失败：{str(e)}', 'danger')
     return redirect(url_for('my_orders'))
 
+
+@app.route('/purchase_multi/<int:train_id>', methods=['POST'])
+def purchase_multi(train_id):
+    if 'user_id' not in session or session.get('is_admin'):
+        return redirect(url_for('login'))
+
+    train = Train.query.get_or_404(train_id)
+    travel_date_str = request.form.get('travel_date')
+    seat_type = request.form.get('seat_type')
+    passenger_usernames = request.form.getlist('passenger_username[]')
+    passenger_passwords = request.form.getlist('passenger_password[]')
+
+    if not travel_date_str or not seat_type:
+        flash('缺少必要参数', 'danger')
+        return redirect(url_for('search_trains'))
+
+    try:
+        travel_date = datetime.strptime(travel_date_str, '%Y-%m-%d').date()
+    except:
+        flash('日期格式错误', 'danger')
+        return redirect(url_for('search_trains'))
+
+    # 验证乘客列表（每个乘客需为有效用户）
+    passengers = []
+    current_user = User.query.get(session['user_id'])
+
+    # 先添加当前登录用户（如果前端未包含，自动添加一次）
+    current_included = any(u == current_user.username for u in passenger_usernames)
+    if not current_included:
+        # 当前用户无需密码验证（但为了统一逻辑，可要求密码，此处简化）
+        passengers.append(current_user)
+
+    for i in range(len(passenger_usernames)):
+        username = passenger_usernames[i]
+        password = passenger_passwords[i]
+        if not username or not password:
+            continue
+        user = User.query.filter_by(username=username, password=password).first()
+        if not user:
+            flash(f'乘客 {username} 账号或密码错误', 'danger')
+            return redirect(url_for('purchase', train_id=train_id, date=travel_date_str, seat_type=seat_type))
+        if user.id in [p.id for p in passengers]:
+            continue
+        passengers.append(user)
+
+    if len(passengers) > 8:
+        flash('一次最多为8人购票', 'danger')
+        return redirect(url_for('purchase', train_id=train_id, date=travel_date_str, seat_type=seat_type))
+
+    # 批量购票（事务）
+    order_ids = []
+    errors = []
+    try:
+        for user in passengers:
+            order_id, msg = purchase_ticket(user.id, train.id, seat_type, travel_date)
+            if not order_id:
+                errors.append(f"{user.real_name}({user.username}): {msg}")
+            else:
+                order_ids.append(order_id)
+        if errors:
+            # 回滚已成功的订单
+            for oid in order_ids:
+                refund_order(oid)
+            raise Exception('; '.join(errors))
+        db.session.commit()
+        flash(f'批量购票成功！共为 {len(order_ids)} 人出票', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'批量购票失败：{str(e)}', 'danger')
+    return redirect(url_for('my_orders'))
+
 @app.route('/account', methods=['GET', 'POST'])
 def account():
     if 'user_id' not in session or session.get('is_admin'):
